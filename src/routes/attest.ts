@@ -5,7 +5,7 @@ import { signAttestation } from '../attestation/signer.js';
 import type { IdentityProvider } from '../providers/base-provider.js';
 
 const AttestRequestSchema = z.object({
-  provider: z.enum(['persona', 'jumio', 'stripe']),
+  provider: z.enum(['persona', 'jumio', 'stripe', 'sep12']),
   sessionToken: z.string().min(1),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/, 'Must be a SHA-256 hex string'),
 });
@@ -48,9 +48,7 @@ export function registerAttestRoute(
       });
     }
 
-    const { timestamp, commitment, signature } = signAttestation(nonce, Math.floor(Date.now() / 1000), providerCode);
-
-    const receipt = { nonce, timestamp, providerCode, commitment, signature };
+    const receipt = await signAttestation(nonce, Math.floor(Date.now() / 1000), providerCode);
 
     return reply.status(200).send({
       receipt,

@@ -1,13 +1,24 @@
+export interface AttestationSignature {
+  r8x: string;
+  r8y: string;
+  s: string;
+}
+
 export interface AttestationReceipt {
   nonce: string;
   timestamp: number;
-  providerCode: string;       // 'persona' | 'jumio' | 'stripe'
-  commitment: string;         // Poseidon(nonce, timestamp, providerCode) — no PII
-  signature: {
-    r: string;
-    s: string;
-  };
+  providerCode: string;       // 'persona' | 'jumio' | 'stripe' | 'sep12'
+  providerId: number;         // Numeric code for Circom: 1=persona, 2=jumio, 3=stripe, 4=sep12
+  commitment: string;         // Poseidon(nonce, timestamp, providerId) — zero PII
+  signature: AttestationSignature;
 }
+
+export const PROVIDER_IDS: Record<string, number> = {
+  persona: 1,
+  jumio: 2,
+  stripe: 3,
+  sep12: 4,
+};
 
 export function buildReceiptPayload(
   nonce: string,

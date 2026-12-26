@@ -1,49 +1,58 @@
-import { jubjub } from '@noble/curves/jubjub';
-import { createHash } from 'crypto';
-import type { AttestationReceipt } from './receipt.js';
+import { buildEddsa, buildPoseidon } from 'circomlibjs';
+import { PROVIDER_IDS, type AttestationReceipt } from './receipt.js';
 
-function loadPrivateKey(): Uint8Array {
+let eddsaPromise: Promise<any> | null = null;
+let poseidonPromise: Promise<any> | null = null;
+
+function getEddsa() {
+  if (!eddsaPromise) eddsaPromise = buildEddsa('bn128');
+  return eddsaPromise;
+}
+
+function getPoseidon() {
+  if (!poseidonPromise) poseidonPromise = buildPoseidon('bn128');
+  return poseidonPromise;
+}
+
+function loadPrivateKey(): Buffer {
   const raw = process.env.ORACLE_PRIVATE_KEY;
   if (!raw) throw new Error('ORACLE_PRIVATE_KEY is not set');
-  const hex = raw.trim();
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
+  const hex = raw.trim().replace(/^0x/, '');
+  return Buffer.from(hex, 'hex');
 }
 
 /**
- * Derives a commitment by hashing nonce + timestamp + providerCode.
- * TODO: Replace with Poseidon hash once @humonics/poseidon is available,
- * to ensure compatibility with the zk-circuit.
+ * Signs an attestation using Poseidon(nonce, timestamp, providerId) and
+ * BabyJubJub EdDSA-Poseidon (compatible with circomlib EdDSAPoseidonVerifier).
  */
-function deriveCommitment(nonce: string, timestamp: number, providerCode: string): string {
-  return createHash('sha256')
-    .update(`${nonce}:${timestamp}:${providerCode}`)
-    .digest('hex');
-}
-
-export function signAttestation(
+export async function signAttestation(
   nonce: string,
   timestamp: number,
   providerCode: string,
-): Omit<AttestationReceipt, never> {
+): Promise<AttestationReceipt> {
   const privateKey = loadPrivateKey();
-  const commitment = deriveCommitment(nonce, timestamp, providerCode);
+  const providerId = PROVIDER_IDS[providerCode] ?? 0;
+  if (!providerId) {
+    throw new Error(`Unsupported providerCode: ${providerCode}`);
+  }
 
-  const msgHash = Buffer.from(commitment, 'hex');
-  const sigBytes = jubjub.sign(privateKey, msgHash);
+  const [eddsa, poseidon] = await Promise.all([getEddsa(), getPoseidon()]);
+  const F = poseidon.F;
 
-  // jubjub.sign returns a 64-byte Uint8Array: first 32 = r, last 32 = s
-  const r = Buffer.from(sigBytes.slice(0, 32)).toString('hex');
-  const s = Buffer.from(sigBytes.slice(32)).toString('hex');
+  const nonceBig = BigInt(nonce.startsWith('0x') ? nonce : `0x${Buffer.from(nonce).toString('hex')}`);
+  const commit = poseidon([nonceBig, BigInt(timestamp), BigInt(providerId)]);
+  const sig = eddsa.signPoseidon(privateKey, commit);
 
   return {
     nonce,
     timestamp,
     providerCode,
-    commitment,
-    signature: { r, s },
+    providerId,
+    commitment: F.toObject(commit).toString(),
+    signature: {
+      r8x: F.toObject(sig.R8[0]).toString(),
+      r8y: F.toObject(sig.R8[1]).toString(),
+      s: sig.S.toString(),
+    },
   };
 }

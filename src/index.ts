@@ -1,12 +1,14 @@
 import Fastify from 'fastify';
 import Redis from 'ioredis';
-import { randomUUID } from 'crypto';import { registerRateLimit } from './middleware/rate-limit.js';
+import { randomUUID } from 'crypto';
+import { registerRateLimit } from './middleware/rate-limit.js';
 import { registerRequestId } from './middleware/request-id.js';
 import { registerAttestRoute } from './routes/attest.js';
 import { registerHealthRoute } from './routes/health.js';
 import { PersonaProvider } from './providers/persona.js';
 import { JumioProvider } from './providers/jumio.js';
 import { StripeIdentityProvider } from './providers/stripe-identity.js';
+import { Sep12Provider } from './providers/sep12.js';
 import type { IdentityProvider } from './providers/base-provider.js';
 
 async function main() {
@@ -44,6 +46,9 @@ async function main() {
   }
   if (process.env.STRIPE_SECRET_KEY) {
     providers.set('stripe', new StripeIdentityProvider(process.env.STRIPE_SECRET_KEY));
+  }
+  if (process.env.SEP12_KYC_SERVER_URL) {
+    providers.set('sep12', new Sep12Provider(process.env.SEP12_KYC_SERVER_URL));
   }
 
   // Routes
