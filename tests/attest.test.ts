@@ -9,11 +9,13 @@ jest.mock('ioredis');
 
 // Stub signing so tests don't need a real private key
 jest.mock('../src/attestation/signer', () => ({
-  signAttestation: (_nonce: string, timestamp: number, providerCode: string) => ({
+  signAttestation: async (nonce: string, timestamp: number, providerCode: string) => ({
+    nonce,
     timestamp,
     providerCode,
-    commitment: 'deadbeef',
-    signature: { r: '1', s: '2' },
+    providerId: 1,
+    commitment: '123456',
+    signature: { r8x: '1', r8y: '2', s: '3' },
   }),
 }));
 
@@ -53,7 +55,7 @@ describe('POST /attest', () => {
     const body = res.json();
     expect(body.receipt.nonce).toBe('testnonce');
     expect(body.receipt.providerCode).toBe('persona');
-    expect(body.receipt.signature).toEqual({ r: '1', s: '2' });
+    expect(body.receipt.signature).toEqual({ r8x: '1', r8y: '2', s: '3' });
     // Must not contain PII
     expect(JSON.stringify(body)).not.toMatch(/tok_valid/);
   });
